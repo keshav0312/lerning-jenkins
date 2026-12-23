@@ -15,10 +15,8 @@ public class EmployeeController {
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) { service.delete(id); }
 
-    @GetMapping("/hello")
-            public String healthCheck()
-    {
-        return "working fine our application....";
-
+    @GetMapping("/health")
+    public String healthCheck() {
+        return "Automatic Jenkins Deployment Version 2";
     }
 }

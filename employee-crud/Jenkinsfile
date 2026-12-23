@@ -1,12 +1,12 @@
 pipeline {
     agent any
 
-    options {
-        disableConcurrentBuilds()
-    }
-
     triggers {
         pollSCM('H/2 * * * *')
+    }
+
+    options {
+        disableConcurrentBuilds()
     }
 
     stages {
@@ -41,7 +41,7 @@ pipeline {
         }
 
         failure {
-            echo 'Pipeline failed!'
+            echo 'Deployment failed!'
         }
     }
 }
