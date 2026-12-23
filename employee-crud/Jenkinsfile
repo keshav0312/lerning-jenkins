@@ -50,7 +50,7 @@ pipeline {
 
         stage('Health Check') {
             steps {
-                bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://localhost:8081/api/employees/health'
+                bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://localhost:9090/api/employees/health'
             }
         }
     }
