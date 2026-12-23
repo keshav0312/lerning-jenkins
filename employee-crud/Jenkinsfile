@@ -1,0 +1,14 @@
+pipeline {
+    agent any
+    stages {
+        stage('Build and Test') {
+            steps { bat 'docker build --target build -t employee-crud-build:local .' }
+        }
+        stage('Build Docker Image') {
+            steps { bat 'docker build -t employee-crud:local .' }
+        }
+        stage('Deploy') {
+            steps { bat 'docker compose up -d --no-build' }
+        }
+    }
+}
