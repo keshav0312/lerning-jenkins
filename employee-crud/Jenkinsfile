@@ -1,8 +1,10 @@
+
 pipeline {
     agent any
 
     environment {
         PATH = "C:\\Users\\HP-L-84\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+        DOCKER_IMAGE = 'keshav84/employee-crud'
     }
 
     options {
@@ -17,8 +19,6 @@ pipeline {
 
         stage('Check Docker') {
             steps {
-                bat 'whoami'
-                bat 'where docker'
                 bat 'docker --version'
                 bat 'docker ps'
             }
@@ -40,7 +40,7 @@ pipeline {
             }
         }
 
-        stage('Deploy') {
+        stage('Deploy Locally') {
             steps {
                 dir('employee-crud') {
                     bat 'docker compose up -d --no-build'
@@ -53,15 +53,53 @@ pipeline {
                 bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://localhost:9090/api/employees/health'
             }
         }
+
+        stage('Tag Docker Image') {
+            steps {
+                bat 'docker tag employee-crud:local %DOCKER_IMAGE%:%BUILD_NUMBER%'
+                bat 'docker tag employee-crud:local %DOCKER_IMAGE%:latest'
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    powershell '''
+                        $ErrorActionPreference = "Stop"
+
+                        $env:DOCKER_TOKEN | docker login --username $env:DOCKER_USER --password-stdin
+                        if ($LASTEXITCODE -ne 0) { exit 1 }
+
+                        docker push "$($env:DOCKER_IMAGE):$($env:BUILD_NUMBER)"
+                        if ($LASTEXITCODE -ne 0) { exit 1 }
+
+                        docker push "$($env:DOCKER_IMAGE):latest"
+                        if ($LASTEXITCODE -ne 0) { exit 1 }
+                    '''
+                }
+            }
+
+            post {
+                always {
+                    bat 'docker logout'
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'Deployment successful!'
+            echo 'Deployment and Docker Hub push successful!'
         }
 
         failure {
-            echo 'Deployment failed!'
+            echo 'Pipeline failed!'
         }
     }
 }
