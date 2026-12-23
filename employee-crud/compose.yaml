@@ -19,6 +19,7 @@ services:
     image: employee-crud:local
     build: .
     environment:
+      SERVER_PORT: 8080
       DB_URL: jdbc:mysql://mysql:3306/employee_db
       DB_USER: employee
       DB_PASSWORD: employee123
