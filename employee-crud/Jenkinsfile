@@ -70,17 +70,24 @@ pipeline {
                         passwordVariable: 'DOCKER_TOKEN'
                     )
                 ]) {
-                    powershell '''
-                        $ErrorActionPreference = "Stop"
+                    bat '''
+                        @echo off
 
-                        $env:DOCKER_TOKEN | docker login --username $env:DOCKER_USER --password-stdin
-                        if ($LASTEXITCODE -ne 0) { exit 1 }
+                        echo Logging into Docker Hub...
+                        echo Username: %DOCKER_USER%
 
-                        docker push "$($env:DOCKER_IMAGE):$($env:BUILD_NUMBER)"
-                        if ($LASTEXITCODE -ne 0) { exit 1 }
+                        echo %DOCKER_TOKEN%| docker login -u "%DOCKER_USER%" --password-stdin
+                        if errorlevel 1 exit /b 1
 
-                        docker push "$($env:DOCKER_IMAGE):latest"
-                        if ($LASTEXITCODE -ne 0) { exit 1 }
+                        echo Pushing versioned Docker image...
+                        docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
+                        if errorlevel 1 exit /b 1
+
+                        echo Pushing latest Docker image...
+                        docker push %DOCKER_IMAGE%:latest
+                        if errorlevel 1 exit /b 1
+
+                        echo Docker images pushed successfully!
                     '''
                 }
             }
@@ -99,7 +106,7 @@ pipeline {
         }
 
         failure {
-            echo 'Pipeline failed!'
+            echo 'Pipeline failed! Check console output.'
         }
     }
 }
