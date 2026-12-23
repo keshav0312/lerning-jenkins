@@ -1,14 +1,47 @@
 pipeline {
     agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     stages {
         stage('Build and Test') {
-            steps { bat 'docker build --target build -t employee-crud-build:local .' }
+            steps {
+                bat 'docker build --target build -t employee-crud-build:local .'
+            }
         }
+
         stage('Build Docker Image') {
-            steps { bat 'docker build -t employee-crud:local .' }
+            steps {
+                bat 'docker build -t employee-crud:local .'
+            }
         }
+
         stage('Deploy') {
-            steps { bat 'docker compose up -d --no-build' }
+            steps {
+                bat 'docker compose up -d --no-build'
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://localhost:8081/api/employees/health'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Application deployed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed!'
         }
     }
 }
