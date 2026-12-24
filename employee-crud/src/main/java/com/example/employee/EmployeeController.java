@@ -17,6 +17,6 @@ public class EmployeeController {
 
     @GetMapping("/health")
     public String healthCheck() {
-        return "aws jenkins depeployment updated and showing on mutiple devices";
+        return "hi aws how are you i am trying to update jenkin automatically";
     }
 }
