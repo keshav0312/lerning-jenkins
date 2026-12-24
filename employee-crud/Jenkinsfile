@@ -1,15 +1,16 @@
-
 pipeline {
     agent any
 
     environment {
-        PATH = "C:\\Users\\HP-L-84\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
         DOCKER_IMAGE = 'keshav84/employee-crud'
-        AWS_HOST = '13.234.21.243'
+        AWS_HOST = '172.31.12.79'
     }
 
     options {
         disableConcurrentBuilds()
+        skipDefaultCheckout()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     triggers {
@@ -18,17 +19,60 @@ pipeline {
 
     stages {
 
+        stage('Checkout Code') {
+            steps {
+                checkout scm
+
+                script {
+                    env.IMAGE_TAG = sh(
+                        script: 'git rev-parse --short=12 HEAD',
+                        returnStdout: true
+                    ).trim()
+                }
+
+                echo "Image Version: ${env.IMAGE_TAG}"
+            }
+        }
+
         stage('Check Docker') {
             steps {
-                bat 'docker --version'
-                bat 'docker ps'
+                sh '''
+                    whoami
+                    docker --version
+                    docker buildx version
+                    docker ps
+                '''
+            }
+        }
+
+        stage('Check AWS Connection') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'aws-ssh-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            -o ConnectTimeout=10 \
+                            -i "$SSH_KEY" \
+                            "$SSH_USER@$AWS_HOST" \
+                            "hostname && docker ps"
+                    '''
+                }
             }
         }
 
         stage('Build and Test') {
             steps {
                 dir('employee-crud') {
-                    bat 'docker build --target build -t employee-crud-build:local .'
+                    sh '''
+                        docker build --target build \
+                            -t employee-crud-build:local .
+                    '''
                 }
             }
         }
@@ -36,29 +80,15 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 dir('employee-crud') {
-                    bat 'docker build -t employee-crud:local .'
+                    sh '''
+                        docker build \
+                            -t "$DOCKER_IMAGE:$IMAGE_TAG" .
+
+                        docker tag \
+                            "$DOCKER_IMAGE:$IMAGE_TAG" \
+                            "$DOCKER_IMAGE:latest"
+                    '''
                 }
-            }
-        }
-
-        stage('Deploy Locally') {
-            steps {
-                dir('employee-crud') {
-                    bat 'docker compose up -d --no-build'
-                }
-            }
-        }
-
-        stage('Health Check') {
-            steps {
-                bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://localhost:9090/api/employees/health'
-            }
-        }
-
-        stage('Tag Docker Image') {
-            steps {
-                bat 'docker tag employee-crud:local %DOCKER_IMAGE%:%BUILD_NUMBER%'
-                bat 'docker tag employee-crud:local %DOCKER_IMAGE%:latest'
             }
         }
 
@@ -71,31 +101,26 @@ pipeline {
                         passwordVariable: 'DOCKER_TOKEN'
                     )
                 ]) {
-                    bat '''
-                        @echo off
+                    sh '''
+                        set +x
+                        set -e
 
-                        echo Logging into Docker Hub...
-                        echo Username: %DOCKER_USER%
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 
-                        echo %DOCKER_TOKEN%| docker login -u "%DOCKER_USER%" --password-stdin
-                        if errorlevel 1 exit /b 1
+                        echo "Logging into Docker Hub..."
 
-                        echo Pushing versioned Docker image...
-                        docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
-                        if errorlevel 1 exit /b 1
+                        printf '%s' "$DOCKER_TOKEN" | \
+                            docker login -u "$DOCKER_USER" \
+                            --password-stdin
 
-                        echo Pushing latest Docker image...
-                        docker push %DOCKER_IMAGE%:latest
-                        if errorlevel 1 exit /b 1
+                        echo "Pushing Docker images..."
 
-                        echo Docker images pushed successfully!
+                        docker push "$DOCKER_IMAGE:$IMAGE_TAG"
+                        docker push "$DOCKER_IMAGE:latest"
+
+                        docker logout
                     '''
-                }
-            }
-
-            post {
-                always {
-                    bat 'docker logout'
                 }
             }
         }
@@ -109,39 +134,55 @@ pipeline {
                         usernameVariable: 'SSH_USER'
                     )
                 ]) {
-                    bat '''
-                        @echo off
-
-                        echo Connecting to AWS EC2...
-
-                        ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i "%SSH_KEY%" %SSH_USER%@%AWS_HOST% "bash ~/employee-crud/deploy.sh %BUILD_NUMBER%"
-
-                        if errorlevel 1 exit /b 1
-
-                        echo AWS deployment successful!
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            -o ConnectTimeout=10 \
+                            -i "$SSH_KEY" \
+                            "$SSH_USER@$AWS_HOST" \
+                            "bash ~/employee-crud/deploy.sh $IMAGE_TAG"
                     '''
                 }
             }
         }
 
-        stage('AWS Health Check') {
+        stage('Health Check') {
             steps {
-                bat 'curl.exe -fsS --retry 15 --retry-delay 5 --retry-all-errors http://%AWS_HOST%:8080/api/employees/health'
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'aws-ssh-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            -i "$SSH_KEY" \
+                            "$SSH_USER@$AWS_HOST" \
+                            "curl -fsS --max-time 10 --retry 15 \
+                            --retry-delay 5 \
+                            --retry-all-errors \
+                            http://localhost:8080/api/employees/health"
+                    '''
+                }
             }
         }
-
     }
 
     post {
         success {
-            echo 'Complete CI/CD pipeline successful!'
-            echo 'Local deployment successful!'
-            echo 'Docker Hub push successful!'
-            echo 'AWS deployment successful!'
+            echo 'AWS Deployment Successful!'
+            echo 'Application is live!'
+            echo 'http://13.234.21.243:8080/api/employees/health'
         }
 
         failure {
-            echo 'Pipeline failed! Check console output.'
+            echo 'Pipeline Failed! Check Console Output.'
+        }
+
+        always {
+            echo 'Pipeline Execution Completed.'
         }
     }
 }
