@@ -17,6 +17,6 @@ public class EmployeeController {
 
     @GetMapping("/health")
     public String healthCheck() {
-        return "hi aws how are you i am trying to update jenkin automatically";
+        return "hello my name is jenkin....";
     }
 }
