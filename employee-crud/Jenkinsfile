@@ -99,7 +99,22 @@ pipeline {
             }
         }
     }
-
+  stage('Deploy to AWS') {
+      steps {
+          withCredentials([
+              sshUserPrivateKey(
+                  credentialsId: 'aws-ssh-key',
+                  keyFileVariable: 'SSH_KEY',
+                  usernameVariable: 'SSH_USER'
+              )
+          ]) {
+              bat '''
+                  @echo off
+                  ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i "%SSH_KEY%" %SSH_USER%@13.234.21.243 "bash ~/employee-crud/deploy.sh %BUILD_NUMBER%"
+              '''
+          }
+      }
+  }
     post {
         success {
             echo 'Deployment and Docker Hub push successful!'
