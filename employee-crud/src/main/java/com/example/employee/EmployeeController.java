@@ -17,6 +17,6 @@ public class EmployeeController {
 
     @GetMapping("/health")
     public String healthCheck() {
-        return "Automatic AWS Jenkins Deployment Version 3";
+        return "Automatic AWS Jenkins Deployment Version 4....";
     }
 }
